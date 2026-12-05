@@ -81,15 +81,7 @@ public class CertificateInstaller: IMiddleware
                 ? new AcmeClient(this.acmeEndPoint, this.accountKeyPath, this.acmeEAB, this.acmeEABHmac)
                 : new AcmeClient(this.acmeEndPoint, this.accountKeyPath);
 
-        using RSA domainKey = RSA.Create(2048);
-        var cert = await client.CreateCertificateAsync(this.acmeEmail, domainKey, serverName, this.SaveChallengesAsync);
-
-        string privateKeyPem = domainKey.ExportPkcs8PrivateKeyPem();
-        return new CertificateInfo
-        {
-            Cert = cert,
-            Key = privateKeyPem
-        };
+        return await client.CreateCertificateAsync(this.acmeEmail, serverName, this.SaveChallengesAsync);
     }
 
     async Task<IAsyncDisposable> SaveChallengesAsync(AcmeChallengeGroup[] challenges, CancellationToken token)

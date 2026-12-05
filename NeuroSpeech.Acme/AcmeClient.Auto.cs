@@ -30,9 +30,8 @@ partial class AcmeClient
         Console.WriteLine(log);
     }
 
-    public async Task<string> CreateCertificateAsync(
+    public async Task<CertificateInfo> CreateCertificateAsync(
         string emailAddress,
-        RSA domainKey,
         string hostName,
         Func<AcmeChallengeGroup[], CancellationToken,Task<IAsyncDisposable>> applyChallenges,
         CancellationToken cancellationToken = default
@@ -44,6 +43,7 @@ partial class AcmeClient
             step="create-new-certificate",
             @for=hostName
         });
+
         // this will not save the certificate
         await this.InitializeAsync(emailAddress, cancellationToken);
 
@@ -105,7 +105,9 @@ partial class AcmeClient
             throw new InvalidOperationException(System.Text.Json.JsonSerializer.Serialize(new { errors = list.ToArray()}));
         }
 
-        var csr = GenerateCsr(domainKey, hostNames);
+        var csrInfo = GenerateCsr(hostNames);
+
+        var csr = csrInfo.Cert;
 
         await this.FinalizeOrderAsync(order.Finalize, csr, cancellationToken);
 
@@ -119,7 +121,10 @@ partial class AcmeClient
 
         var cert = await this.DownloadCertificateAsync(certificate, cancellationToken);
 
-        return cert.Certificate;
+        return new CertificateInfo {
+            Cert = cert.Certificate,
+            Key = csrInfo.Key
+        };
 
         async Task<(System.Text.Json.Nodes.JsonObject? result, string? error)> WaitForValidChallengeAsync(
             string url,
@@ -201,12 +206,14 @@ partial class AcmeClient
             return list.ToArray();
         }
 
-        string GenerateCsr(RSA domainKey, IEnumerable<string> domains, CancellationToken cancellationToken = default)
+        CertificateInfo GenerateCsr(IEnumerable<string> domains, CancellationToken cancellationToken = default)
         {
+            var domainKey = ECDsa.Create(ECCurve.NamedCurves.nistP384);
+
             var subject = new X500DistinguishedName($"CN={domains.First()}");
     
             // 2. Initialize a clean CertificateRequest using your DOMAIN key pair
-            var request = new CertificateRequest(subject, domainKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            var request = new CertificateRequest(subject, domainKey, HashAlgorithmName.SHA384);
             
             // 3. Populate your Subject Alternative Names (SANs)
             var sanBuilder = new SubjectAlternativeNameBuilder();
@@ -225,7 +232,11 @@ partial class AcmeClient
                 .Replace("/", "_")
                 .TrimEnd('=');
 
-            return base64UrlCsr;
+            return new CertificateInfo
+            {
+                Cert = base64UrlCsr,
+                Key = domainKey.ExportPkcs8PrivateKeyPem()
+            };
         }        
     }
 
