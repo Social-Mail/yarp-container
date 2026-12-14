@@ -10,9 +10,11 @@
 
 # Environment Variables
 
-```
-AWS_ACCESS_KEY_ID= your aws access key
-AWS_SECRET_ACCESS_KEY= secret
+```.env
+ACME_MODE=production # <- set this to self-signed for local testing you can also set it to staging
+
+AWS_ACCESS_KEY_ID=
+AWS_SECRET_ACCESS_KEY=
 AWS_ZONE_ID=
 AWS_ZONE_SUFFIX=le01.[wildcardplaceholder.com]
 
@@ -25,6 +27,10 @@ ACME_EAB_HMAC=hmac
 SELF_IPs=
 
 FORWARD_CERT_STORE=/cache/certs/ <-- local store
+
+# by default IP based hosts are disabled and return 404 error
+# set following to true to enable IP hosts
+FORWARD_ALLOW_IP_HOST=false
 
 # Use following from CDN to disable rate limiter
 FORWARD_DISABLE_RATE_LIMITER_HEADER=x-no-rate-limit
@@ -45,7 +51,19 @@ FORWARD_JSON=/app/forward.json
 FORWARD_HOST=0.0.0.0
 FORWARD_PORT= # can be unix path
 
-FORWARD_NO_RATE_LIMIT_IP_ADDRESSES= <-- list of IPs comma separated that will not be rate limited
+FORWARD_NO_RATE_LIMIT_IP_ADDRESSES= #<- list of IPs comma separated that will not be rate limited
+
+
+# SMTP
+FORWARD_SMTP_HOST=
+FORWARD_SMTP_PORT=25
+FORWARD_SMTP_JSON=/app/forward-smtp.json # <- host to forward host/port mapping
+
+FORWARD_SMTP_DISABLE_SPF=false # <- make this true to disable spf match for local testing
+
+# Logging
+LOG_MODE= # <- set this to debug to see detailed logs
+
 ```
 
 # forward.json

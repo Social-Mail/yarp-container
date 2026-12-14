@@ -33,6 +33,7 @@ public class Forwarder: IMiddleware
     private readonly HttpMessageInvoker client;
     private readonly SecurityHeaderForwarder st;
     private readonly PartitionedRateLimiter<HttpContext> Limiter;
+    private readonly bool enableIPRoute;
     private readonly string? noRateLimiterHeader;
     private readonly string? noRateLimiterHeaderValue;
     private readonly int maxPenaltyPerSecond;
@@ -73,6 +74,7 @@ public class Forwarder: IMiddleware
         this.st = new SecurityHeaderForwarder();
 
         this.Limiter = this.CreateRateLimiter();
+        this.enableIPRoute = Regex.IsMatch(Environment.GetEnvironmentVariable("FORWARD_ALLOW_IP_HOST") ?? "false", "^(true|yes)$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         this.noRateLimiterHeader = System.Environment.GetEnvironmentVariable("FORWARD_DISABLE_RATE_LIMITER_HEADER");
         this.noRateLimiterHeaderValue = System.Environment.GetEnvironmentVariable("FORWARD_DISABLE_RATE_LIMITER_HEADER_VALUE");
         this.maxPenaltyPerSecond = int.TryParse(System.Environment.GetEnvironmentVariable("FORWARD_MAX_ERROR_PENALTY") ?? "60", out n) ? n : 60;
@@ -171,6 +173,21 @@ public class Forwarder: IMiddleware
             }
         }
 
+        var start = DateTime.UtcNow;
+        if (!this.enableIPRoute)
+        {
+            if(IPAddress.TryParse(request.Host.Host, out var ip))
+            {
+                var response = httpContext.Response;
+                response.StatusCode = 404;
+                RegisterStatus(httpContext, DateTime.UtcNow - start, null);
+                await response.WriteAsync("Cannot connect to host " + ip);
+                await response.CompleteAsync();
+                return;
+
+            }
+        }
+
         using RateLimitLease lease = await Limiter.AcquireAsync(httpContext, permitCount: 0, httpContext.RequestAborted);
 
         if (!lease.IsAcquired)
@@ -185,8 +202,6 @@ public class Forwarder: IMiddleware
             await response.CompleteAsync();
             return;
         }
-
-        var start = DateTime.UtcNow;
 
         //var p = hostFinder.GetPort(request.Headers.Host!);
         //if(p == null)
