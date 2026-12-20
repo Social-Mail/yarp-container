@@ -54,7 +54,8 @@ public class Forwarder: IMiddleware
     {
         this.forwarder = forwarder;
         this.requestOptions = new ForwarderRequestConfig {
-            ActivityTimeout = TimeSpan.FromSeconds(180)
+            ActivityTimeout = TimeSpan.FromSeconds(180),
+            AllowResponseBuffering = false
         };
         this.hostFinder = hostFinder;
         this.logger = logger;
@@ -188,7 +189,7 @@ public class Forwarder: IMiddleware
             }
         }
 
-        using RateLimitLease lease = await Limiter.AcquireAsync(httpContext, permitCount: 0, httpContext.RequestAborted);
+        using RateLimitLease lease = await Limiter.AcquireAsync(httpContext, permitCount: 1, httpContext.RequestAborted);
 
         if (!lease.IsAcquired)
         {
@@ -307,16 +308,23 @@ public class Forwarder: IMiddleware
             // we will only track longer requests...
             if (ts.TotalSeconds > 5)
             {
-                var duration = ts.TotalMilliseconds.ToString("0.##", CultureInfo.InvariantCulture) + "ms";
-                logger.LogError(new
+                var isSse = response.ContentType?.StartsWith("text/event-stream", StringComparison.OrdinalIgnoreCase) == true;
+                var isWebSocket = response.StatusCode == StatusCodes.Status101SwitchingProtocols
+                                  || context.WebSockets.IsWebSocketRequest;
+
+                if (!isSse && !isWebSocket)
                 {
-                    status,
-                    userAgent,
-                    url = request.GetDisplayUrl(),
-                    ip = context.Connection.RemoteIpAddress?.ToString(),
-                    error,
-                    duration
-                });
+                    var duration = ts.TotalMilliseconds.ToString("0.##", CultureInfo.InvariantCulture) + "ms";
+                    logger.LogError(new
+                    {
+                        status,
+                        userAgent,
+                        url = request.GetDisplayUrl(),
+                        ip = context.Connection.RemoteIpAddress?.ToString(),
+                        error,
+                        duration
+                    });
+                }
             }
 
             ipCache.RegisterSuccess(cacheKey);
