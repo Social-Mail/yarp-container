@@ -155,10 +155,23 @@ public class Forwarder: IMiddleware
         var request = httpContext.Request;
         if (!request.IsHttps)
         {
-            // send redirect...
-            var url = httpContext.Request.GetDisplayUrl();
-            httpContext.Response.Redirect(url.Replace("http://", "https://"));
-            return;
+            try
+            {
+                // send redirect...
+                var url = httpContext.Request.GetDisplayUrl();
+                httpContext.Response.Redirect(url.Replace("http://", "https://"));
+                return;
+            } catch (Exception ex)
+            {
+                if (!httpContext.Response.HasStarted)
+                {
+                    httpContext.Response.StatusCode = 429;
+                }
+                RegisterStatus(httpContext, TimeSpan.Zero, ex);
+                await httpContext.Response.WriteAsync(ex.ToString());
+                await httpContext.Response.CompleteAsync();
+                return;
+            }
         }
 
         var cacheKey = httpContext.Connection.RemoteIpAddress;
