@@ -41,6 +41,7 @@ public class Forwarder: IMiddleware
     private readonly JsonLogger logger;
     private readonly ConcurrentIPCache ipCache;
     private readonly BannedIPs bannedIPs;
+    private readonly IPAddressRange skipIPs;
     private readonly int defaultPenalty;
 
     public Forwarder(
@@ -61,6 +62,7 @@ public class Forwarder: IMiddleware
         this.logger = logger;
         this.ipCache = ipCache;
         this.bannedIPs = bannedIPs;
+        this.skipIPs = ipCache.AllowedIPs;
         this.defaultPenalty = int.TryParse(System.Environment.GetEnvironmentVariable("FORWARD_ERROR_PENALTY") ?? "1", out var n) ? n : 1;
         this.client = new HttpMessageInvoker(new SocketsHttpHandler
         {
@@ -88,7 +90,11 @@ public class Forwarder: IMiddleware
             return true;
         }
         var cacheKey = context.Connection.RemoteIpAddress;
-        if (maxPenaltyPerSecond == 0 || cacheKey == null || cacheKey.IsLocalOrDocker())
+        if (maxPenaltyPerSecond == 0
+            || cacheKey == null
+            || cacheKey.IsLocalOrDocker()
+            || skipIPs.Contains(cacheKey)
+            )
         {
             context.Items.TryAdd("no-rate-limit", "yes");
             return true;

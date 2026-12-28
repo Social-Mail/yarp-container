@@ -20,7 +20,7 @@ public class ConcurrentIPCache
     public readonly int MaxPenalty;
     private readonly BannedIPs? bannedIPs;
     private int _isCleaningRunning = 0; // Atomic flag
-    private IPAddressRange allowedIPs;
+    public readonly IPAddressRange AllowedIPs;
 
     public ConcurrentIPCache(BannedIPs bannedIPs) : this(TimeSpan.FromMinutes(5))
     {
@@ -41,7 +41,7 @@ public class ConcurrentIPCache
         var skipIPs = (System.Environment.GetEnvironmentVariable("FORWARD_NO_RATE_LIMIT_IP_ADDRESSES") ?? "")
             .Split(",", StringSplitOptions.RemoveEmptyEntries);
 
-        this.allowedIPs = new IPAddressRange(skipIPs.Concat(selfIPs));
+        this.AllowedIPs = new IPAddressRange(skipIPs.Concat(selfIPs));
     }
 
     private void OnTime(object? state)
@@ -91,7 +91,7 @@ public class ConcurrentIPCache
     {
         if (key == null
             || key.IsLocalOrDocker()
-            || this.allowedIPs.Contains(key))
+            || this.AllowedIPs.Contains(key))
         {
             return true;
         }
@@ -119,7 +119,7 @@ public class ConcurrentIPCache
     {
         if (key == null
             || key.IsLocalOrDocker()
-            || this.allowedIPs.Contains(key))
+            || this.AllowedIPs.Contains(key))
         {
             return 0;
         }
