@@ -10,7 +10,7 @@ public class SmtpClient: IDisposable
 {
 
     private Stream stream;
-    private AsyncSocketReader reader;
+    private LineFeedReader reader;
     private readonly List<string> logger = new List<string>();
 
     private async ValueTask<Stream> UnixSocketFactory(
@@ -53,13 +53,13 @@ public class SmtpClient: IDisposable
         this.stream = stream;
 
         // connect..
-        this.reader = new AsyncSocketReader(stream);
+        this.reader = new LineFeedReader(stream);
     }
 
     public async Task ConnectAsync(Stream stream)
     {
         this.stream = stream;
-        this.reader = new AsyncSocketReader(stream);
+        this.reader = new LineFeedReader(stream);
     }
 
     public async Task<SmtpCommandResponse> SendCommand(string command, bool ensureSuccess = true)

@@ -9,7 +9,7 @@ public class SmtpUnitTests
     {
         MemoryStream ms = new MemoryStream(System.Text.Encoding.UTF8.GetBytes("EHLO a\r\nMAIL FROM:<a@a.com>\nc\r\n"));
 
-        var asr = new AsyncSocketReader(ms);
+        var asr = new LineFeedReader(ms);
 
         var line = await asr.ReadLineAsync();
 
@@ -26,7 +26,7 @@ public class SmtpUnitTests
     {
         MemoryStream ms = new MemoryStream(System.Text.Encoding.UTF8.GetBytes("EHLO a\r\nMAIL FROM:<a@a.com>\nc\r\n"));
 
-        var asr = new AsyncSocketReader(ms);
+        var asr = new LineFeedReader(ms);
 
         var line = await asr.ReadLineAsync();
 

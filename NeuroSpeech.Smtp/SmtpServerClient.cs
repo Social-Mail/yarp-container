@@ -34,7 +34,7 @@ public class SmtpServerClient : IDisposable
     public string ReverseDnsName { get; private set; } = "";
     private TcpClient? client;
     private Stream? stream;
-    private AsyncSocketReader reader;
+    private LineFeedReader reader;
     private readonly JsonLogger logger;
     private readonly CertificateStore certificateStore;
     private readonly SpfVerificationService spfVerificationService;
@@ -54,6 +54,12 @@ public class SmtpServerClient : IDisposable
 
     public void Dispose()
     {
+        try
+        {
+            reader?.Dispose();
+            reader = null!;
+        } catch { 
+        }
         try
         {
             client?.Dispose();
@@ -366,7 +372,9 @@ public class SmtpServerClient : IDisposable
         await s.AuthenticateAsServerAsync(secureContext!);
 
         this.stream = s;
-        this.reader = new AsyncSocketReader(s);
+        // dispose previous...
+        this.reader.Dispose();
+        this.reader = new LineFeedReader(s);
     }
 
     private async Task WriteLineAsync(string v)
@@ -381,7 +389,7 @@ public class SmtpServerClient : IDisposable
     {
         this.client = client;
         this.stream = client.GetStream();
-        this.reader = new AsyncSocketReader(this.stream);
+        this.reader = new LineFeedReader(this.stream);
         if (client.Client.RemoteEndPoint is IPEndPoint ipEP)
         {
             var ip = ipEP.Address;
