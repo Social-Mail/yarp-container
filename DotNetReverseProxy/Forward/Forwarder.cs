@@ -277,6 +277,12 @@ public class Forwarder: IMiddleware
         if (status >= 400 && !this.DisableRateLimit(context))
         {
             var penalty = this.defaultPenalty;
+
+            if(ex?.Message?.StartsWith("Invalid non-ASCII or control character in header") ?? false)
+            {
+                penalty = 20;
+            }
+
             if(response.Headers.TryGetValue("x-error-penalty", out var p))
             {
                 if(int.TryParse(p, out var n))
