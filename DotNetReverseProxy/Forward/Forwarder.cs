@@ -159,6 +159,22 @@ public class Forwarder: IMiddleware
     public async Task InvokeAsync(HttpContext httpContext, RequestDelegate next)
     {
         var request = httpContext.Request;
+
+        var start = DateTime.UtcNow;
+        if (!this.enableIPRoute)
+        {
+            if (IPAddress.TryParse(request.Host.Host, out var ip))
+            {
+                var response = httpContext.Response;
+                response.StatusCode = 404;
+                RegisterStatus(httpContext, DateTime.UtcNow - start, null, 20);
+                await response.WriteAsync("Invalid " + ip);
+                await response.CompleteAsync();
+                return;
+
+            }
+        }
+
         if (!request.IsHttps)
         {
             try
@@ -173,7 +189,12 @@ public class Forwarder: IMiddleware
                 {
                     httpContext.Response.StatusCode = 429;
                 }
-                RegisterStatus(httpContext, TimeSpan.Zero, ex);
+                var penalty = 1;
+                if(ex.Message.Contains("Invalid non-ASCII or control character in header"))
+                {
+                    penalty = 20;
+                }
+                RegisterStatus(httpContext, TimeSpan.Zero, ex, penalty);
                 await httpContext.Response.WriteAsync(ex.ToString());
                 await httpContext.Response.CompleteAsync();
                 return;
@@ -190,21 +211,6 @@ public class Forwarder: IMiddleware
                 await response.WriteAsync("Too many bad requests from your computer, please try after 15 minutes");
                 await response.CompleteAsync();
                 return;
-            }
-        }
-
-        var start = DateTime.UtcNow;
-        if (!this.enableIPRoute)
-        {
-            if(IPAddress.TryParse(request.Host.Host, out var ip))
-            {
-                var response = httpContext.Response;
-                response.StatusCode = 404;
-                RegisterStatus(httpContext, DateTime.UtcNow - start, null);
-                await response.WriteAsync("Cannot connect to host " + ip);
-                await response.CompleteAsync();
-                return;
-
             }
         }
 
@@ -253,7 +259,7 @@ public class Forwarder: IMiddleware
         RegisterStatus(httpContext, DateTime.UtcNow - start, exception);
     }
 
-    void RegisterStatus(HttpContext context, TimeSpan ts, Exception? ex)
+    void RegisterStatus(HttpContext context, TimeSpan ts, Exception? ex, int? defPenalty = null)
     {
         var cancelled = ex is TaskCanceledException || ex is OperationCanceledException;
         if (cancelled)
@@ -276,12 +282,7 @@ public class Forwarder: IMiddleware
 
         if (status >= 400 && !this.DisableRateLimit(context))
         {
-            var penalty = this.defaultPenalty;
-
-            if(ex?.Message?.StartsWith("Invalid non-ASCII or control character in header") ?? false)
-            {
-                penalty = 20;
-            }
+            var penalty = defPenalty ?? this.defaultPenalty;
 
             if(response.Headers.TryGetValue("x-error-penalty", out var p))
             {
